@@ -1,0 +1,68 @@
+<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>肚巴影音</title><style>
+*{box-sizing:border-box}body{margin:0;background:#f7f8f0;color:#19382c;font:16px/1.55 system-ui,"PingFang TC",sans-serif}main{max-width:1050px;margin:auto;padding:18px clamp(12px,4vw,42px) 44px}header,.bar,.line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{justify-content:space-between;margin-bottom:22px}.brand{font-size:23px;font-weight:800}.brand small{font:11px monospace;letter-spacing:.15em;margin-left:8px}button,select,input{font:inherit}button,select,.pick{border:1px solid #b8cbb9;background:#fff;color:#19382c;border-radius:999px;padding:8px 15px;cursor:pointer}button:active,.pick:active{transform:scale(.97)}:focus-visible{outline:3px solid #c67828;outline-offset:2px}button[aria-pressed=true],.primary{background:#235d43;color:white}h1{font-size:clamp(24px,4vw,38px);line-height:1.2;margin:.35em 0}p{margin:.5em 0}small{color:#496556}#player{background:#12271f;color:white;border-radius:28px;overflow:hidden}#screen{aspect-ratio:16/9;position:relative;overflow:hidden}.film,video,#overlay{position:absolute;inset:0;width:100%;height:100%}video{object-fit:contain;background:#08140f}#overlay{pointer-events:none}.bar{padding:12px 16px;gap:8px}.bar button,.bar select{background:#244438;color:white;border:0}.bar input{accent-color:#bcdc93}#seek{width:100%}#volume{width:82px}.below{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(220px,1fr);gap:24px;margin-top:20px}section.card,details{background:white;border-radius:22px;padding:16px 20px;margin-top:12px}h2{font-size:18px;margin:0 0 10px}input[type=text]{min-width:0;flex:1;padding:10px 14px;border-radius:18px;border:1px solid #adbeaf}label{cursor:pointer}summary{font-weight:650;cursor:pointer}.sr{position:absolute;width:1px;height:1px;clip-path:inset(50%)}label:focus-within{outline:3px solid #c67828}#player:fullscreen{display:flex;flex-direction:column;justify-content:center}#player:fullscreen #screen{min-height:0;flex:1}.row{display:block;padding:5px 0;overflow-wrap:anywhere}.muted{color:#48664f}.clock{font:13px monospace}fieldset{border:0;padding:0;margin:9px 0}fieldset label{margin-right:12px}#status{min-height:1.5em}button:disabled{opacity:.55;cursor:default}[hidden]{display:none!important}@media(max-width:650px){.below{grid-template-columns:1fr;gap:0}.bar{padding:9px}.bar button,.bar select{padding:7px 10px}.brand small{display:none}}@media(prefers-reduced-motion:no-preference){button,.pick{transition:transform .14s ease}}@supports(corner-shape:squircle){#player,.card,details{corner-shape:squircle}}
+</style><main><header><div class="brand">肚巴影音 <small>DUBA VIDEO</small></div><label class="pick">開啟本機影片<input class="sr" id="file" type="file" accept="video/*"></label></header>
+<div id="player" tabindex="0" aria-label="播放器"><div id="screen"><canvas class="film" id="film" width="960" height="540"></canvas><video id="video" hidden playsinline preload="metadata"></video><canvas id="overlay" aria-hidden="true"></canvas></div>
+<div class="bar"><input id="seek" type="range" aria-label="播放進度" min="0" max="18" step=".01" value="0"><button id="play">播放</button><span class="clock" id="time"></span><select id="rate" aria-label="播放速度"><option>0.5</option><option selected>1</option><option>1.5</option><option>2</option></select><button id="mute" hidden>靜音</button><input id="volume" hidden type="range" aria-label="音量" min="0" max="1" step=".05" value="1"><button id="toggle" aria-pressed="true">彈幕</button><button id="full">全螢幕</button></div></div>
+<div class="below"><div><small id="author">肚巴原創 · 無聲動畫</small><h1 id="title">露水還沒乾的時候</h1><p id="synopsis">肚巴沿著苔地留下亮晶晶的痕跡。落在後頭的咕摸，沿路把早餐吃得乾乾淨淨。</p><button id="original" hidden>回到肚巴原創</button><section class="card"><h2>留下這一刻的彈幕</h2><form class="line" id="send"><input id="message" type="text" required maxlength="80" aria-label="彈幕文字" placeholder="這一刻，你看到什麼？"><button class="primary">送出</button></form><p id="status" role="status"></p><form id="quiz" hidden><h2>森林入門測驗</h2><div id="questions"></div><button>確認答案</button> <button type="button" id="cancel">返回影片</button></form></section></div>
+<aside><details open><summary>彈幕設定</summary><label class="row">顯示密度 <select id="density"><option value="2">稀疏</option><option value="4" selected>標準</option><option value="7">密集</option></select></label><label class="row">透明度 <input id="alpha" type="range" min=".25" max="1" step=".05" value="1"></label><label class="row">屏蔽詞 <input id="block" type="text" placeholder="用逗號分隔"></label></details><details><summary>彈幕紀錄</summary><div id="list"></div></details></aside></div></main>
+<script>
+function planLanes(items,width,count,velocity,measure){
+ const freeAt=Array(count).fill(0), events=[];
+ for(const item of [...items].sort((a,b)=>a.at-b.at)){
+  const lane=freeAt.findIndex(t=>t<=item.at);
+  if(lane<0)continue;
+  const length=measure(item.text);
+  freeAt[lane]=item.at+(length+24)/velocity;
+  events.push({...item,lane,end:item.at+(width+length)/velocity});
+ }
+ return events;
+}
+function visibleAt(events,time,width,speed){
+ return events.filter(e=>e.at<=time&&time<e.end).map(e=>({...e,x:width-(time-e.at)*speed}));
+}
+const $=id=>document.getElementById(id), v=$("video"),film=$("film"),ctx=film.getContext("2d"),over=$("overlay"),pen=over.getContext("2d");
+let asset=null,key="original",elapsed=0,start=0,running=false,rate=1,drag=false,frame=0,events=[],width=1,height=1,enabled=true,draftTime=null;
+const storageKey=()=> "duba.v1."+key;
+let notes=[],qualified=false;
+function read(k,fallback){try{return JSON.parse(localStorage.getItem(k))??fallback}catch{return fallback}}
+function write(k,value){try{localStorage.setItem(k,JSON.stringify(value));return true}catch{return false}}
+qualified=read("duba.quiz",false);
+function clock(){return asset?v.currentTime:Math.min(18,elapsed+(running?(performance.now()-start)*rate/1000:0))}
+function duration(){return asset?(Number.isFinite(v.duration)?v.duration:0):18}
+function active(){return asset?!v.paused&&!v.ended:running}
+function fmt(t){return Math.floor(t/60)+":"+String(Math.floor(t%60)).padStart(2,"0")}
+function ellipse(x,y,rx,ry,col,rot=0){ctx.fillStyle=col;ctx.beginPath();ctx.ellipse(x,y,rx,ry,rot,0,Math.PI*2);ctx.fill()}
+function scene(t){
+ const sky=ctx.createLinearGradient(0,0,0,540);sky.addColorStop(0,"#aecaad");sky.addColorStop(.7,"#e3ecc6");sky.addColorStop(1,"#a9c796");ctx.fillStyle=sky;ctx.fillRect(0,0,960,540);
+ for(let i=0;i<19;i++){let x=i*59-48;ctx.fillStyle=i%2?"#91af93":"#a1b99a";ctx.fillRect(x,0,10+i%4*6,375);ellipse(x+16,12+Math.sin(i)*24,80,72,"#8ca98b")}
+ ellipse(230,535,560,207,"#789778");ellipse(820,560,620,245,"#577f62");ellipse(400,610,620,225,"#365f48");
+ const x=151+32*t,y=365+Math.sin(t*3)*3,g=x-150;
+ for(let i=0;i<12;i++)ellipse(x-12*i,y+44+Math.sin(i*.9)*3,13,3,"#dbedaa");
+ for(let i=4;i>=0;i--){let bx=x-i*21,by=y+Math.sin(t*5-i)*5;ellipse(bx,by+30,8,7,"#425a39");ellipse(bx,by,29,32,i%2?"#a6ce74":"#bbda86")}
+ ellipse(x-10,y-32,9,25,"#bad987",-.26);ellipse(x+10,y-34,9,27,"#bad987",.23);ellipse(x+7,y-4,3,4,"#294734");ellipse(x+22,y-5,3,4,"#294734");ellipse(x+20,y+5,4,2,"#ae8155");
+ ellipse(g,y+39,15,17,"#eddec4");ellipse(g,y+27,22,11,"#d4a798",Math.sin(t*4)*.12);ellipse(g+6,y+40,2,2,"#534637");
+ for(let i=0;i<48;i++){let fx=i*23,fy=468+Math.sin(i*5)*39;ellipse(fx,fy,6,15,"#537751",-.5);ellipse(fx+6,fy-6,5,12,"#64885a",.5)}
+ ctx.fillStyle="#f4f4d9";ctx.font="16px system-ui";ctx.fillText("DUBA  /  森林觀察室",32,42);
+}
+const velocity=125;
+function layout(){const box=$("screen").getBoundingClientRect();width=Math.max(1,box.width);height=Math.max(1,box.height);const d=Math.min(2,devicePixelRatio||1);over.width=Math.round(width*d);over.height=Math.round(height*d);pen.setTransform(d,0,0,d,0,0);pen.font="600 18px system-ui";const words=$("block").value.split(/[,，]/).map(w=>w.trim()).filter(Boolean);const allowed=notes.filter(n=>!words.some(w=>n.text.includes(w)));events=planLanes(allowed,width,Math.min(+$("density").value,Math.max(1,Math.floor(height/30))),velocity,s=>pen.measureText(s).width);$("list").replaceChildren();for(let n of allowed){let b=document.createElement("button");b.className="row";b.textContent=fmt(n.at)+"　"+n.text;b.onclick=()=>seek(n.at);$("list").append(b)}if(!allowed.length)$("list").textContent="這部影片目前沒有可顯示的彈幕。";draw()}
+function draw(){cancelAnimationFrame(frame);let t=clock();if(!asset){if(t>=18){running=false;elapsed=18}scene(t)}pen.clearRect(0,0,width,height);pen.globalAlpha=+$("alpha").value;if(enabled){pen.fillStyle="white";pen.strokeStyle="#20362c";pen.lineWidth=3;for(const e of visibleAt(events,t,width,velocity)){const y=24+e.lane*27;pen.strokeText(e.text,e.x,y);pen.fillText(e.text,e.x,y)}}if(!drag)$("seek").value=t;$("time").textContent=fmt(drag?+$("seek").value:t)+" / "+fmt(duration());$("play").textContent=active()?"暫停":t>=duration()&&duration()?"重播":"播放";if(active())frame=requestAnimationFrame(draw)}
+function seek(t){t=Math.max(0,Math.min(duration(),t));if(asset){if(duration())v.currentTime=t}else{elapsed=t;start=performance.now()}draw()}
+function togglePlay(){if(asset){if(active())v.pause();else v.play().catch(()=>say("播放未開始，請檢查影片格式或再次點選播放。"))}else{elapsed=clock();if(elapsed>=18)elapsed=0;running=!running;start=performance.now();draw()}}
+function say(msg){$("status").textContent=msg}
+function selectFile(f){v.pause();v.removeAttribute("src");v.load();if(asset)URL.revokeObjectURL(asset);asset=f?URL.createObjectURL(f):null;key=f?JSON.stringify([f.name,f.size,f.lastModified]):"original";elapsed=0;running=false;drag=false;draftTime=null;$("quiz").hidden=true;$("message").value="";v.hidden=!f;film.hidden=!!f;$("original").hidden=!f;$("mute").hidden=$("volume").hidden=!f;$("title").textContent=f?f.name:"露水還沒乾的時候";$("author").textContent=f?"本機影片":"肚巴原創 · 無聲動畫";$("synopsis").hidden=!!f;if(f){v.src=asset;v.playbackRate=rate}notes=read(storageKey(),[]);$("seek").max=duration();say("");layout()}
+$("play").onclick=togglePlay;$("file").onchange=e=>{if(e.target.files[0])selectFile(e.target.files[0]);e.target.value=""};$("original").onclick=()=>selectFile(null);
+for(const evt of ["play","pause","seeked","timeupdate","ended","loadedmetadata","waiting","playing"])v.addEventListener(evt,()=>{if(asset){$("seek").max=duration();draw()}});
+v.onerror=()=>{if(asset)say("這個檔案無法播放，請改選瀏覽器可讀取的影片。")};
+$("rate").onchange=e=>{elapsed=clock();start=performance.now();rate=parseFloat(e.target.value);v.playbackRate=rate;draw()};
+$("seek").oninput=()=>{drag=true;draw()};$("seek").onchange=e=>{drag=false;seek(+e.target.value)};$("seek").onpointercancel=()=>{drag=false;draw()};$("volume").oninput=e=>{v.volume=+e.target.value;v.muted=false};$("mute").onclick=()=>{v.muted=!v.muted};v.onvolumechange=()=>{$("mute").textContent=v.muted?"取消靜音":"靜音";$("volume").value=v.volume};
+$("player").onkeydown=e=>{if(e.target!==$("player"))return;if(e.key===" "){e.preventDefault();togglePlay()}if(["ArrowLeft","ArrowRight"].includes(e.key)){e.preventDefault();seek(clock()+(e.key==="ArrowLeft"?-5:5))}};
+$("full").onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await $("player").requestFullscreen()}catch{say("此預覽環境無法進入全螢幕。")}};
+$("toggle").onclick=()=>{enabled=!enabled;$("toggle").setAttribute("aria-pressed",String(enabled));draw()};$("density").onchange=layout;$("block").oninput=layout;$("alpha").oninput=draw;
+const questions=[["咕摸喜歡吃什麼？","肚巴留下的黏液","影片封面"],["想支持創作者時可以怎麼做？","重複洗版","投餵點心"],["討論劇情轉折時應考慮什麼？","避免提前暴雷","在片頭公布結局"],["遇到不喜歡的作品？","攻擊作者","表達具體意見或離開"],["哪一種彈幕適合留在森林？","和此刻畫面相關的觀察","別人的私人電話"]];
+questions.forEach(([q,...opts],i)=>{let field=document.createElement("fieldset"),legend=document.createElement("legend");legend.textContent=(i+1)+". "+q;field.append(legend);opts.forEach((s,j)=>{let l=document.createElement("label"),r=document.createElement("input");r.type="radio";r.required=true;r.name="q"+i;r.value=j;l.append(r,s);field.append(l)});$("questions").append(field)});
+$("cancel").onclick=()=>{$("quiz").hidden=true;$("message").focus()};
+$("quiz").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const wrong=[0,1,0,1,0].findIndex((a,i)=>+f.get("q"+i)!==a);if(wrong>=0){say("請再看看第 "+(wrong+1)+" 題。");return}qualified=true;const saved=write("duba.quiz",true);$("quiz").hidden=true;say(saved?"測驗完成，按送出即可送出原本的彈幕。":"本次測驗已通過，此環境無法保存資格。");$("message").focus()};
+$("send").onsubmit=e=>{e.preventDefault();const text=$("message").value.trim();if(!text||!duration())return;if(draftTime===null)draftTime=clock();if(!qualified){$("quiz").hidden=false;say("首次發送請先完成森林入門測驗。文字與影片時間點已保留。");return}notes.push({text,at:draftTime});const saved=write(storageKey(),notes);draftTime=null;$("message").value="";layout();say(saved?"彈幕已存在這台裝置。":"彈幕已加入本次播放，關閉後無法保留。")};
+new ResizeObserver(layout).observe($("screen"));selectFile(null);
+</script></html>
