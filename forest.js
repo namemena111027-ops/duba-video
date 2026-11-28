@@ -1,5 +1,5 @@
 const $ = id => document.getElementById(id);
-const sections = ["home","studio","review","inbox","account"];
+const sections = ["home","following","studio","review","inbox","account"];
 const names = {pending:"等待審核",approved:"審核通過",changes:"要求修改",rejected:"拒絕",removed:"下架",report:"檢舉",appeal:"申訴",restore:"撤銷處置",uphold:"維持處置",resubmit:"重新送審",dismiss:"結束檢舉"};
 let me = {}, catalog = [], revision = 0, previewURL;
 async function api(path, body, raw=false) {
@@ -17,7 +17,7 @@ function element(tag, text) {
 function card(item, section, tickets=[]) {
   const box=element("article","");
   const link=element("a",item.title);
-  link.href="/player?id="+encodeURIComponent(item.id);
+  link.href="/player?id="+encodeURIComponent(item.id)+(section==="history"?"&t="+Math.floor(item.at):"");
   box.append(link,element("p",item.owner+" · "+Math.floor(item.duration)+" 秒 · "+names[item.status]+(item.visibility==="private"?" · 私人":"")));
   const actions=[];
   if(section==="public" && me.name) actions.push("report");
@@ -30,7 +30,7 @@ function card(item, section, tickets=[]) {
     if(cases.some(t=>t.kind==="report")) actions.push("dismiss","removed");
     if(me.role==="senior" && cases.some(t=>t.kind==="appeal")) actions.push("restore","uphold");
   }
-  if(section!=="public"){
+  if(["review","studio"].includes(section)){
     const history=element("details","");
     history.append(element("summary","審核紀錄"));
     history.ontoggle=async()=>{if(!history.open || history.children.length>1)return;
@@ -76,10 +76,19 @@ async function route(){
     $("auth").hidden=!!me.name;$("logout").hidden=!me.name;
     $("profile").textContent=me.name?me.name+" · 背包有 "+me.apples+" 顆蘋果":"登入後即可投稿、檢舉與查閱審核通知。";
     if(section==="home"){const rows=await api("/api/catalog/public");if(ticket===revision){catalog=rows;renderPublic()}return}
-    if(section==="account")return;
+    $("shelves").hidden=!me.name;
+    if(section==="account"){
+      if(me.name)for(const kind of ["saved","history"]){
+        const rows=await api("/api/shelf/"+kind);if(ticket!==revision)return;
+        const list=$(kind+"List");list.replaceChildren(...rows.map(v=>card(v,kind)));
+        if(!rows.length)list.textContent=kind==="saved"?"還沒有收藏的作品。":"尚未記錄播放進度。";
+      }
+      return;
+    }
     if(!me.name){location.hash="account";return}
     if(section==="inbox"){const list=await api("/api/inbox");if(ticket!==revision)return;
       $("messages").replaceChildren(...list.map(n=>element("article",n.title+" · "+names[n.outcome]+"｜"+n.reason)));if(!list.length)$("messages").textContent="投稿後，你會在這裡收到審核進度。";return}
+    if(section==="following"){const rows=await api("/api/shelf/following");if(ticket!==revision)return;const list=$("followingList");list.replaceChildren(...rows.map(v=>card(v,"following")));if(!rows.length)list.textContent="在作品頁關注創作者後，可以在這裡找到他們的公開影片。";return}
     const [rows,tickets]=await Promise.all([api("/api/catalog/"+section),section==="review"?api("/api/tickets"):[]]);
     if(ticket!==revision)return;
     const target=$(section+"List");target.replaceChildren(...rows.map(v=>card(v,section,tickets)));

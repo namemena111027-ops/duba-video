@@ -394,3 +394,50 @@ def interact(key:str,data:Interaction,request:Request):
         else:
             db.execute("DELETE FROM reactions WHERE actor=? AND video=? AND kind=?",(actor,key,data.kind))
         return {"ok":True}
+
+with database() as db:
+    db.executescript("""
+    CREATE TABLE IF NOT EXISTS follows(actor TEXT REFERENCES users,creator TEXT REFERENCES users,PRIMARY KEY(actor,creator));
+    CREATE TABLE IF NOT EXISTS history(actor TEXT REFERENCES users,video TEXT REFERENCES videos,at REAL,updated REAL,PRIMARY KEY(actor,video));
+    """)
+
+
+@app.get("/api/shelf/{kind}")
+def shelf(kind:Literal["following","saved","history"],request:Request):
+    joins={"following":"JOIN follows f ON f.creator=v.owner","saved":"JOIN reactions f ON f.video=v.id AND f.kind='save'",
+           "history":"JOIN history f ON f.video=v.id"}
+    with database() as db:
+        user=identity(db,request)
+        columns=",".join("v."+col for col in COLS.split(","))
+        if kind=="history":
+            columns+=",f.at"
+        order="f.updated DESC" if kind=="history" else "v.rowid DESC"
+        return [dict(r) for r in db.execute(f"SELECT {columns} FROM videos v {joins[kind]} WHERE f.actor=? AND {PUBLIC} ORDER BY {order}",(user["name"],))]
+
+
+class Preference(BaseModel):
+    follow:bool | None=None
+    at:float | None=Field(default=None,ge=0,allow_inf_nan=False)
+
+
+@app.api_route("/api/video/{key}/preference",methods=["GET","POST"])
+def preference(key:str,request:Request,data:Preference | None=None):
+    with database() as db:
+        u=identity(db,request)
+        row=video(db,key,u)
+        if row["status"]!="approved" or row["visibility"]!="public":
+            raise HTTPException(409,"限公開作品")
+        who=(u["name"],row["owner"])
+        if request.method=="POST":
+            if not data:
+                raise HTTPException(422,"缺少偏好設定")
+            if data.follow is not None and who[0]!=who[1]:
+                if data.follow:
+                    db.execute("INSERT OR IGNORE INTO follows VALUES(?,?)",who)
+                else:
+                    db.execute("DELETE FROM follows WHERE actor=? AND creator=?",who)
+            if data.at is not None:
+                db.execute("INSERT INTO history VALUES(?,?,?,?) ON CONFLICT(actor,video) DO UPDATE SET at=excluded.at,updated=excluded.updated",
+                           (who[0],key,min(row["duration"],data.at),time.time()))
+        progress=db.execute("SELECT at FROM history WHERE actor=? AND video=?",(who[0],key)).fetchone()
+        return {"follow":bool(db.execute("SELECT 1 FROM follows WHERE actor=? AND creator=?",who).fetchone()),"at":progress[0] if progress else 0}

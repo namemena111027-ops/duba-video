@@ -101,6 +101,13 @@ if(location.pathname==="/player"){
         const social=await request(path+"/social");
         async function action(b,data,done){b.disabled=true;try{await request(path+"/social",data);done()}catch(err){say(err.message)}finally{b.disabled=false}}
         if(account.name){
+          const preferences=await request(path+"/preference");
+          if(account.name!==item.owner){const follow=document.createElement("button");follow.textContent="關注創作者";follow.setAttribute("aria-pressed",preferences.follow);panel.append(follow);
+            follow.onclick=async()=>{follow.disabled=true;try{const result=await request(path+"/preference",{follow:follow.getAttribute("aria-pressed")!=="true"});follow.setAttribute("aria-pressed",result.follow)}catch(err){say(err.message)}finally{follow.disabled=false}}}
+          if(!params.has("t")&&preferences.at>0&&preferences.at<item.duration-1){const resume=document.createElement("button");resume.textContent="從 "+fmt(preferences.at)+" 繼續觀看";panel.append(resume);resume.onclick=()=>{seek(preferences.at);resume.remove()}}
+          let lastSaved=0;
+          function savePosition(){if(v.readyState<1)return;lastSaved=v.currentTime;request(path+"/preference",{at:lastSaved}).catch(err=>say(err.message))}
+          v.addEventListener("pause",savePosition);v.addEventListener("timeupdate",()=>{if(Math.abs(v.currentTime-lastSaved)>5)savePosition()});
           for(const [kind,label] of [["like","喜歡"],["save","收藏"]]){
             const b=document.createElement("button");b.textContent=label;b.setAttribute("aria-pressed",social.mine.includes(kind));panel.append(b);
             b.onclick=()=>{const enabled=b.getAttribute("aria-pressed")!=="true";action(b,{kind,enabled},()=>b.setAttribute("aria-pressed",enabled))};
