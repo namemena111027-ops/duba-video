@@ -64,7 +64,11 @@ questions.forEach(([q,...opts],i)=>{let field=document.createElement("fieldset")
 $("cancel").onclick=()=>{$("quiz").hidden=true;$("message").focus()};
 $("quiz").onsubmit=e=>{e.preventDefault();const f=new FormData(e.target);const wrong=[0,1,0,1,0].findIndex((a,i)=>+f.get("q"+i)!==a);if(wrong>=0){say("請再看看第 "+(wrong+1)+" 題。");return}qualified=true;const saved=write("duba.quiz",true);$("quiz").hidden=true;say(saved?"測驗完成，按送出即可送出原本的彈幕。":"本次測驗已通過，此環境無法保存資格。");$("message").focus()};
 $("send").onsubmit=e=>{e.preventDefault();const text=$("message").value.trim();if(!text||!duration())return;if(draftTime===null)draftTime=clock();if(!qualified){$("quiz").hidden=false;say("首次發送請先完成森林入門測驗。文字與影片時間點已保留。");return}notes.push({text,at:draftTime});const saved=write(storageKey(),notes);draftTime=null;$("message").value="";layout();say(saved?"彈幕已存在這台裝置。":"彈幕已加入本次播放，關閉後無法保留。")};
-new ResizeObserver(layout).observe($("screen"));selectFile(null);
+let resizeFrame=0;
+new ResizeObserver(()=>{
+  if(resizeFrame)return;
+  resizeFrame=requestAnimationFrame(()=>{resizeFrame=0;layout()});
+}).observe($("screen"));selectFile(null);
 if(location.pathname==="/player"){
   const back=document.createElement("a");back.href="/";back.textContent="返回森林放映室";$("player").before(back);
   const shape=document.createElement("script");shape.type="module";shape.src="/corners.js";document.body.append(shape);
@@ -105,9 +109,25 @@ if(location.pathname==="/player"){
           if(account.name!==item.owner){const follow=document.createElement("button");follow.textContent="關注創作者";follow.setAttribute("aria-pressed",preferences.follow);panel.append(follow);
             follow.onclick=async()=>{follow.disabled=true;try{const result=await request(path+"/preference",{follow:follow.getAttribute("aria-pressed")!=="true"});follow.setAttribute("aria-pressed",result.follow)}catch(err){say(err.message)}finally{follow.disabled=false}}}
           if(!params.has("t")&&preferences.at>0&&preferences.at<item.duration-1){const resume=document.createElement("button");resume.textContent="從 "+fmt(preferences.at)+" 繼續觀看";panel.append(resume);resume.onclick=()=>{seek(preferences.at);resume.remove()}}
-          let lastSaved=0;
-          function savePosition(){if(v.readyState<1)return;lastSaved=v.currentTime;request(path+"/preference",{at:lastSaved}).catch(err=>say(err.message))}
-          v.addEventListener("pause",savePosition);v.addEventListener("timeupdate",()=>{if(Math.abs(v.currentTime-lastSaved)>5)savePosition()});
+          let requestedPosition=0, pendingPosition=null, saving=false;
+          async function savePosition(){
+            if(v.readyState<1)return;
+            requestedPosition=v.currentTime;
+            pendingPosition=requestedPosition;
+            if(saving)return;
+            saving=true;
+            try{
+              while(pendingPosition!==null){
+                const at=pendingPosition;
+                pendingPosition=null;
+                await request(path+"/preference",{at});
+              }
+            }catch(err){requestedPosition=-Infinity;say(err.message)}
+            finally{saving=false}
+          }
+          v.addEventListener("pause",savePosition);
+          v.addEventListener("seeked",()=>{if(v.paused)savePosition()});
+          v.addEventListener("timeupdate",()=>{if(Math.abs(v.currentTime-requestedPosition)>5)savePosition()});
           for(const [kind,label] of [["like","喜歡"],["save","收藏"]]){
             const b=document.createElement("button");b.textContent=label;b.setAttribute("aria-pressed",social.mine.includes(kind));panel.append(b);
             b.onclick=()=>{const enabled=b.getAttribute("aria-pressed")!=="true";action(b,{kind,enabled},()=>b.setAttribute("aria-pressed",enabled))};

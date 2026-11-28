@@ -67,6 +67,24 @@ class ForestTest(unittest.TestCase):
                 results=list(pool.map(lambda user:self.act(user,key,"approved",1).status_code,["review","other"]))
             self.assertEqual(sorted(results),[200,409])
 
+    def test_personal_shelves_and_media_visibility(self):
+        key = self.upload()
+        self.act("review", key, "approved", 1)
+        viewer = self.users["viewer"]
+        prefix = f"/api/video/{key}"
+        self.assertEqual(viewer.post(prefix + "/preference", json={"follow": True, "at": 1.5}).json(), {"follow": True, "at": 1.5})
+        viewer.post(prefix + "/social", json={"kind": "save"})
+        def lookup(actor, shelf):
+            return {row["id"]: row for row in actor.get("/api/shelf/" + shelf).json()}
+        for kind in ["following", "history", "saved"]:
+            self.assertIn(key, lookup(viewer, kind))
+            self.assertNotIn(key, lookup(self.users["other"], kind))
+        self.assertEqual(lookup(viewer, "history")[key]["at"], 1.5)
+        self.act("viewer", key, "report", 2)
+        self.act("review", key, "removed", 2)
+        for kind in ["following", "history", "saved"]:
+            self.assertNotIn(key, lookup(viewer, kind))
+
     def test_invalid_upload(self):
         r=self.users["author"].post("/api/upload?title=test",content=b"not a video")
         self.assertEqual(r.status_code,422)

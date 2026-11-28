@@ -71,7 +71,8 @@ async function route(){
   $("notice").textContent="";
   if(section!=="studio")$("preview").pause();
   try{
-    me=await api("/api/me");if(ticket!==revision)return;
+    const account=await api("/api/me");if(ticket!==revision)return;
+    me=account;
     $("reviewNav").hidden=!["senior","reviewer"].includes(me.role);
     $("auth").hidden=!!me.name;$("logout").hidden=!me.name;
     $("profile").textContent=me.name?me.name+" · 背包有 "+me.apples+" 顆蘋果":"登入後即可投稿、檢舉與查閱審核通知。";

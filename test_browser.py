@@ -33,8 +33,6 @@ def run():
             errors=[]
             author=browser.new_page()
             reviewer=browser.new_page()
-            senior=browser.new_page()
-            evidence=Path("test-results");evidence.mkdir(exist_ok=True)
             viewer=browser.new_page()
             senior=browser.new_page()
             evidence=Path("test-results");evidence.mkdir(exist_ok=True)
@@ -97,6 +95,11 @@ def run():
             for width in [390,1280]:
                 viewer.set_viewport_size({"width":width,"height":840})
                 viewer.screenshot(path=str(evidence/f"player-{width}.png"))
+            viewer.goto(url + "/#following")
+            expect(viewer.locator("#followingList").get_by_role("link", name="蕨葉觀察")).to_be_visible()
+            viewer.get_by_role("link", name="我的", exact=True).click()
+            expect(viewer.locator("#savedList").get_by_role("link", name="蕨葉觀察")).to_be_visible()
+            expect(viewer.locator("#historyList").get_by_role("link", name="蕨葉觀察")).to_be_visible()
             viewer.goto(url)
             viewer.get_by_label("理由或證據時間點").fill("測試重新審查")
             viewer.get_by_role("button",name="檢舉",exact=True).click()
